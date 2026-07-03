@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>תקציבי אביב</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>💰</text></svg>" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;500;700;900&family=Heebo:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+  <div class="page-frame">
+
+    <header class="masthead">
+      <div class="masthead-ornament">✦</div>
+      <h1 class="masthead-title">תקציבי אביב</h1>
+      <p class="masthead-subtitle">מערכת ניהול תקציב אישית · מעקב הוצאות ומסמכים מבססים</p>
+      <div class="masthead-period" id="masthead-period">
+        <span class="period-dates">3.7.2026 – 30.9.2026</span>
+      </div>
+      <div class="masthead-rule"></div>
+    </header>
+
+    <main class="content">
+
+      <!-- Summary dashboard -->
+      <section class="summary-grid" aria-label="סיכום תקציב">
+        <div class="summary-card summary-card--total">
+          <span class="summary-label">היקף תקציב כולל</span>
+          <span class="summary-value" id="stat-total">—</span>
+        </div>
+        <div class="summary-card summary-card--spent">
+          <span class="summary-label">ניצול בפועל</span>
+          <span class="summary-value" id="stat-spent">—</span>
+        </div>
+        <div class="summary-card summary-card--remaining">
+          <span class="summary-label">יתרה זמינה</span>
+          <span class="summary-value" id="stat-remaining">—</span>
+        </div>
+      </section>
+
+      <section class="progress-section">
+        <div class="progress-labels">
+          <span id="progress-percent-label">0% נוצל</span>
+          <span id="progress-range-label"></span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="progress-fill"></div>
+        </div>
+      </section>
+
+      <!-- Add expense -->
+      <section class="panel">
+        <h2 class="panel-title"><span class="panel-title-ornament">＋</span> רישום הוצאה חדשה</h2>
+        <form id="expense-form" class="expense-form" enctype="multipart/form-data">
+          <div class="form-row">
+            <div class="form-field form-field--wide">
+              <label for="description">תיאור ההוצאה</label>
+              <input type="text" id="description" name="description" placeholder="לדוגמה: אחסון אתר, רכישת תוכנה..." required />
+            </div>
+            <div class="form-field">
+              <label for="category">קטגוריה</label>
+              <input type="text" id="category" name="category" placeholder="לדוגמה: תשתית" />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-field">
+              <label for="amount">סכום (USD)</label>
+              <input type="number" id="amount" name="amount" step="0.01" min="0.01" placeholder="0.00" required />
+            </div>
+            <div class="form-field">
+              <label for="expense_date">תאריך</label>
+              <input type="date" id="expense_date" name="expense_date" required />
+            </div>
+            <div class="form-field form-field--wide">
+              <label for="document">מסמך מבסס (חשבונית / קבלה)</label>
+              <input type="file" id="document" name="document" accept=".pdf,.png,.jpg,.jpeg,.webp,.heic" />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-field form-field--wide">
+              <label for="notes">הערות (אופציונלי)</label>
+              <input type="text" id="notes" name="notes" placeholder="הערה נוספת..." />
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn-primary">רישום ההוצאה</button>
+            <span class="form-message" id="form-message"></span>
+          </div>
+        </form>
+      </section>
+
+      <!-- Expense ledger -->
+      <section class="panel">
+        <h2 class="panel-title"><span class="panel-title-ornament">☰</span> יומן הוצאות</h2>
+        <div class="table-wrap">
+          <table class="ledger-table">
+            <thead>
+              <tr>
+                <th>תאריך</th>
+                <th>תיאור</th>
+                <th>קטגוריה</th>
+                <th>סכום</th>
+                <th>מסמך</th>
+                <th>הערות</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="expense-tbody">
+              <tr class="empty-row"><td colspan="7">טוען נתונים…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+    </main>
+
+    <footer class="page-footer">
+      <span>תקציבי אביב · נבנה באלגנטיות לניהול תקציב אישי</span>
+    </footer>
+
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
