@@ -62,8 +62,8 @@ async function loadExpenses() {
   for (const exp of expenses) {
     const tr = document.createElement('tr');
 
-    const docCell = exp.document_filename
-      ? `<a class="doc-link" href="/uploads/${exp.document_filename}" target="_blank" rel="noopener">
+    const docCell = exp.has_document
+      ? `<a class="doc-link" href="/api/expenses/${exp.id}/document" target="_blank" rel="noopener">
            ${docIcon(exp.document_original_name)} צפייה
          </a>`
       : `<span class="no-doc">—</span>`;

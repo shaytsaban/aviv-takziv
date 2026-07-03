@@ -1,29 +1,14 @@
 /**
  * תקציבי אביב — Server
- * Express + JSON file store + multer (העלאת מסמכים מבססים)
+ * Express + storage abstraction (JSON file locally / Postgres in production)
  */
 
 const express = require('express');
 const multer = require('multer');
 const path = require('path');
-const fs = require('fs');
-const crypto = require('crypto');
-const { readData, writeData, DATA_DIR } = require('./db');
+const store = require('./storage');
 
-const UPLOADS_DIR = path.join(__dirname, 'uploads');
-if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-
-// ---------- Multer (file uploads) ----------
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, UPLOADS_DIR),
-  filename: (req, file, cb) => {
-    const unique = crypto.randomBytes(8).toString('hex');
-    const safeExt = path.extname(file.originalname).slice(0, 10).replace(/[^a-zA-Z0-9.]/g, '');
-    cb(null, `${Date.now()}-${unique}${safeExt}`);
-  },
-});
-
+// ---------- Multer (in-memory; the storage layer decides where bytes go) ----------
 const ALLOWED_MIME = new Set([
   'application/pdf',
   'image/png',
@@ -34,7 +19,7 @@ const ALLOWED_MIME = new Set([
 ]);
 
 const upload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 15 * 1024 * 1024 }, // 15MB
   fileFilter: (req, file, cb) => {
     if (ALLOWED_MIME.has(file.mimetype)) return cb(null, true);
@@ -46,108 +31,86 @@ const upload = multer({
 const app = express();
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
-app.use('/uploads', express.static(UPLOADS_DIR));
 
 // GET /api/summary — budget + spent + remaining
-app.get('/api/summary', (req, res) => {
-  const data = readData();
-  const totalSpent = data.expenses.reduce((sum, e) => sum + e.amount, 0);
-  const remaining = data.budget.total_amount - totalSpent;
-  const percentUsed = data.budget.total_amount > 0
-    ? Math.min(100, (totalSpent / data.budget.total_amount) * 100)
-    : 0;
-
-  res.json({
-    budget: data.budget,
-    totalSpent,
-    remaining,
-    percentUsed,
-  });
+app.get('/api/summary', async (req, res) => {
+  try {
+    res.json(await store.getSummary());
+  } catch (err) {
+    res.status(500).json({ error: err.message || 'שגיאה בשרת.' });
+  }
 });
 
 // PUT /api/budget — update total amount / dates / name
-app.put('/api/budget', (req, res) => {
-  const data = readData();
-  const { name, total_amount, currency, start_date, end_date } = req.body;
-
-  data.budget = {
-    ...data.budget,
-    name: name ?? data.budget.name,
-    total_amount: total_amount != null ? Number(total_amount) : data.budget.total_amount,
-    currency: currency ?? data.budget.currency,
-    start_date: start_date ?? data.budget.start_date,
-    end_date: end_date ?? data.budget.end_date,
-  };
-
-  writeData(data);
-  res.json(data.budget);
+app.put('/api/budget', async (req, res) => {
+  try {
+    res.json(await store.updateBudget(req.body));
+  } catch (err) {
+    res.status(500).json({ error: err.message || 'שגיאה בשרת.' });
+  }
 });
 
 // GET /api/expenses — list all, newest first
-app.get('/api/expenses', (req, res) => {
-  const data = readData();
-  const sorted = [...data.expenses].sort((a, b) => {
-    if (a.expense_date === b.expense_date) return b.id - a.id;
-    return a.expense_date < b.expense_date ? 1 : -1;
-  });
-  res.json(sorted);
+app.get('/api/expenses', async (req, res) => {
+  try {
+    res.json(await store.listExpenses());
+  } catch (err) {
+    res.status(500).json({ error: err.message || 'שגיאה בשרת.' });
+  }
 });
 
 // POST /api/expenses — create a new expense, with optional supporting document
-app.post('/api/expenses', upload.single('document'), (req, res) => {
+app.post('/api/expenses', upload.single('document'), async (req, res) => {
   try {
     const { description, category, amount, expense_date, notes } = req.body;
 
     if (!description || !amount || !expense_date) {
-      if (req.file) fs.unlinkSync(req.file.path);
       return res.status(400).json({ error: 'יש למלא תיאור, סכום ותאריך.' });
     }
 
     const amountNum = Number(amount);
     if (Number.isNaN(amountNum) || amountNum <= 0) {
-      if (req.file) fs.unlinkSync(req.file.path);
       return res.status(400).json({ error: 'סכום לא תקין.' });
     }
 
-    const data = readData();
-    const newExpense = {
-      id: data.nextExpenseId,
+    const created = await store.createExpense({
       description,
-      category: category || null,
+      category,
       amount: amountNum,
       expense_date,
-      document_filename: req.file ? req.file.filename : null,
-      document_original_name: req.file ? req.file.originalname : null,
-      notes: notes || null,
-      created_at: new Date().toISOString(),
-    };
+      notes,
+      file: req.file || null,
+    });
 
-    data.expenses.push(newExpense);
-    data.nextExpenseId += 1;
-    writeData(data);
+    res.status(201).json(created);
+  } catch (err) {
+    res.status(500).json({ error: err.message || 'שגיאה בשרת.' });
+  }
+});
 
-    res.status(201).json(newExpense);
+// GET /api/expenses/:id/document — stream back the supporting document
+app.get('/api/expenses/:id/document', async (req, res) => {
+  try {
+    const doc = await store.getExpenseDocument(req.params.id);
+    if (!doc) return res.status(404).json({ error: 'מסמך לא נמצא.' });
+
+    res.setHeader('Content-Type', doc.mimeType);
+    res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(doc.originalName)}"`);
+    res.send(doc.buffer);
   } catch (err) {
     res.status(500).json({ error: err.message || 'שגיאה בשרת.' });
   }
 });
 
 // DELETE /api/expenses/:id
-app.delete('/api/expenses/:id', (req, res) => {
-  const data = readData();
-  const id = Number(req.params.id);
-  const idx = data.expenses.findIndex((e) => e.id === id);
-
-  if (idx === -1) return res.status(404).json({ error: 'הוצאה לא נמצאה.' });
-
-  const [removed] = data.expenses.splice(idx, 1);
-  if (removed.document_filename) {
-    const filePath = path.join(UPLOADS_DIR, removed.document_filename);
-    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+app.delete('/api/expenses/:id', async (req, res) => {
+  try {
+    const ok = await store.deleteExpense(req.params.id);
+    if (!ok) return res.status(404).json({ error: 'הוצאה לא נמצאה.' });
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message || 'שגיאה בשרת.' });
   }
-
-  writeData(data);
-  res.json({ ok: true });
 });
 
 // Error handler (e.g. multer file-type errors)
@@ -159,6 +122,15 @@ app.use((err, req, res, next) => {
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`תקציבי אביב פועלת על http://localhost:${PORT}`);
-});
+
+store.init()
+  .then(() => {
+    console.log(`אחסון פעיל: ${store.kind === 'postgres' ? 'Postgres (קבוע)' : 'קובץ מקומי'}`);
+    app.listen(PORT, () => {
+      console.log(`תקציבי אביב פועלת על http://localhost:${PORT}`);
+    });
+  })
+  .catch((err) => {
+    console.error('שגיאה באתחול האחסון:', err);
+    process.exit(1);
+  });
